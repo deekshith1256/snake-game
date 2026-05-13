@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Snake Game 🐍</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: monospace;
+      color: #fff;
+    }
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 16px;
+      letter-spacing: 2px;
+      color: #4ade80;
+    }
+    #header {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .score-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 8px 20px;
+      text-align: center;
+      min-width: 80px;
+    }
+    .score-label {
+      font-size: 11px;
+      color: #8b949e;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .score-val {
+      font-size: 24px;
+      font-weight: bold;
+      color: #fff;
+    }
+    #canvas-wrap {
+      border: 2px solid #30363d;
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+    canvas { display: block; background: #0d1117; }
+    #msg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-size: 20px;
+      font-weight: bold;
+      text-align: center;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #controls {
+      margin-top: 14px;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 10px 24px;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #161b22;
+      color: #fff;
+      font-family: monospace;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #21262d; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    #arrows {
+      display: grid;
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 46px);
+      gap: 6px;
+      margin-top: 14px;
+    }
+    .arrow-btn {
+      width: 46px; height: 46px;
+      padding: 0;
+      font-size: 20px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #speed-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 13px;
+      color: #8b949e;
+    }
+    input[type=range] { width: 100px; accent-color: #4ade80; }
+    footer {
+      margin-top: 24px;
+      font-size: 12px;
+      color: #8b949e;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🐍 Snake Game</h1>
+
+  <div id="header">
+    <div class="score-box">
+      <div class="score-label">Score</div>
+      <div class="score-val" id="score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="score-label">Best</div>
+      <div class="score-val" id="best">0</div>
+    </div>
+    <div class="score-box">
+      <div class="score-label">Length</div>
+      <div class="score-val" id="length">1</div>
+    </div>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="c" width="400" height="400"></canvas>
+    <div id="msg">Press Start!</div>
+  </div>
+
+  <div id="controls">
+    <button id="startBtn">▶ Start</button>
+    <button id="pauseBtn" disabled>⏸ Pause</button>
+  </div>
+
+  <div id="arrows">
+    <div></div>
+    <button class="arrow-btn" id="btnUp">▲</button>
+    <div></div>
+    <button class="arrow-btn" id="btnLeft">◀</button>
+    <button class="arrow-btn" id="btnDown">▼</button>
+    <button class="arrow-btn" id="btnRight">▶</button>
+  </div>
+
+  <div id="speed-wrap">
+    <span>Speed</span>
+    <input type="range" id="speedSlider" min="1" max="5" step="1" value="2">
+    <span id="speedLabel">2</span>
+  </div>
+
+  <footer>Made by Deekshith &middot; Snake Game using HTML CSS &amp; JavaScript</footer>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const COLS = 20, ROWS = 20;
+    const CELL = canvas.width / COLS;
+
+    let snake, dir, nextDir, food, score, best = 0, running = false, paused = false, loop;
+    const speeds = [120, 95, 70, 45, 25];
+    let speedIdx = 1;
+
+    function randFood() {
+      let pos;
+      do {
+        pos = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+      return pos;
+    }
+
+    function init() {
+      snake = [{ x: 10, y: 10 }];
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score = 0;
+      food = randFood();
+      document.getElementById('score').textContent = 0;
+      document.getElementById('length').textContent = 1;
+      document.getElementById('msg').textContent = '';
+    }
+
+    function drawGrid() {
+      ctx.fillStyle = '#0d1117';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 0.5;
+      for (let i = 0; i <= COLS; i++) {
+        ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
+      }
+      for (let j = 0; j <= ROWS; j++) {
+        ctx.beginPath(); ctx.moveTo(0, j * CELL); ctx.lineTo(canvas.width, j * CELL); ctx.stroke();
+      }
+    }
+
+    function drawSnake() {
+      snake.forEach((seg, i) => {
+        const t = 1 - i / snake.length;
+        ctx.fillStyle = i === 0 ? '#4ade80' : `rgba(74,${Math.round(180 + t * 40)},${Math.round(80 + t * 40)},${0.4 + t * 0.6})`;
+        const pad = i === 0 ? 1 : 2;
+        ctx.beginPath();
+        ctx.roundRect(seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2, i === 0 ? 5 : 3);
+        ctx.fill();
+        if (i === 0) {
+          ctx.fillStyle = '#0d1117';
+          const ex = seg.x * CELL + (dir.x === 1 ? CELL * 0.65 : dir.x === -1 ? CELL * 0.2 : CELL * 0.35);
+          const ey = seg.y * CELL + (dir.y === 1 ? CELL * 0.65 : dir.y === -1 ? CELL * 0.2 : CELL * 0.35);
+          const ex2 = seg.x * CELL + (dir.x === 1 ? CELL * 0.65 : dir.x === -1 ? CELL * 0.2 : CELL * 0.65);
+          const ey2 = seg.y * CELL + (dir.y === 1 ? CELL * 0.65 : dir.y === -1 ? CELL * 0.2 : CELL * 0.35);
+          ctx.beginPath(); ctx.arc(ex, ey, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex2, ey2 + (dir.y === 0 ? 0 : 5), 2.5, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+
+    function drawFood() {
+      const cx = food.x * CELL + CELL / 2;
+      const cy = food.y * CELL + CELL / 2;
+      ctx.fillStyle = '#f87171';
+      ctx.beginPath();
+      ctx.arc(cx, cy, CELL * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(cx - 1, cy - CELL * 0.36, 2, CELL * 0.18);
+    }
+
+    function step() {
+      dir = nextDir;
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+      if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS ||
+          snake.some(s => s.x === head.x && s.y === head.y)) {
+        gameOver(); return;
+      }
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        if (score > best) { best = score; document.getElementById('best').textContent = best; }
+        document.getElementById('score').textContent = score;
+        document.getElementById('length').textContent = snake.length;
+        food = randFood();
+      } else {
+        snake.pop();
+      }
+      draw();
+    }
+
+    function draw() { drawGrid(); drawFood(); drawSnake(); }
+
+    function gameOver() {
+      running = false;
+      clearInterval(loop);
+      document.getElementById('pauseBtn').disabled = true;
+      document.getElementById('startBtn').textContent = '↺ Restart';
+      document.getElementById('startBtn').disabled = false;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      document.getElementById('msg').textContent = '💀 Game Over! Score: ' + score;
+    }
+
+    function startGame() {
+      clearInterval(loop);
+      init();
+      running = true;
+      paused = false;
+      document.getElementById('startBtn').textContent = '↺ Restart';
+      document.getElementById('pauseBtn').disabled = false;
+      document.getElementById('pauseBtn').textContent = '⏸ Pause';
+      loop = setInterval(step, speeds[speedIdx]);
+      draw();
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      if (!running) return;
+      paused = !paused;
+      if (paused) {
+        clearInterval(loop);
+        document.getElementById('msg').textContent = '⏸ Paused';
+        document.getElementById('pauseBtn').textContent = '▶ Resume';
+      } else {
+        document.getElementById('msg').textContent = '';
+        document.getElementById('pauseBtn').textContent = '⏸ Pause';
+        loop = setInterval(step, speeds[speedIdx]);
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      const map = { ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0} };
+      if (map[e.key]) {
+        const d = map[e.key];
+        if (d.x !== -dir.x || d.y !== -dir.y) nextDir = d;
+        e.preventDefault();
+      }
+    });
+
+    document.getElementById('btnUp').addEventListener('click', () => { if (dir.y !== 1) nextDir = {x:0,y:-1}; });
+    document.getElementById('btnDown').addEventListener('click', () => { if (dir.y !== -1) nextDir = {x:0,y:1}; });
+    document.getElementById('btnLeft').addEventListener('click', () => { if (dir.x !== 1) nextDir = {x:-1,y:0}; });
+    document.getElementById('btnRight').addEventListener('click', () => { if (dir.x !== -1) nextDir = {x:1,y:0}; });
+
+    const slider = document.getElementById('speedSlider');
+    slider.addEventListener('input', () => {
+      speedIdx = parseInt(slider.value) - 1;
+      document.getElementById('speedLabel').textContent = slider.value;
+      if (running && !paused) { clearInterval(loop); loop = setInterval(step, speeds[speedIdx]); }
+    });
+
+    drawGrid();
+  </script>
+</body>
+</html>
